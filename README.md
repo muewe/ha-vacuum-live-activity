@@ -50,6 +50,12 @@ See the [Home Assistant blueprint contributor guide](https://contributors.home-a
 
 The blueprint responds to vacuum state changes as they happen. While a run is active, it also refreshes optional readings every five minutes. The progress bar appears only when a valid cleaning progress reading is available; battery level is displayed separately. The completion message replaces the running activity and is not sticky, so tapping it dismisses it on Android. Turn it off with **Keep a completion message** under the optional display settings. A Home Assistant restart, a manual **Run actions**, or the vacuum going offline for two minutes dismisses it, because the blueprint can no longer tell that a run just finished. A paused run that is docked manually is not reported as complete. After a restart or manual run, the blueprint updates or dismisses the notification based on the current state.
 
+### Sound and vibration
+
+Only errors alert the phone. Updates for cleaning, paused, returning, and complete are quiet. On Android they use the low-importance channel `Vacuum status`, which makes no sound or vibration, and errors use the high-importance channel `Vacuum alerts`. On iOS, quiet updates are sent with `silent: true` and `push.sound: none`. Enable **Alert when cleaning is complete** under the optional display settings to also alert once when a run finishes.
+
+Android reads a channel's importance only when the channel is first created, so if you change it later you must adjust it in the system settings for Home Assistant. The Companion documentation states that a new Live Activity may still alert when it starts on iOS, even with `silent` or `alert_once`. Check how this behaves on your iPhone.
+
 Use one automation per vacuum. The notification tag is derived from the vacuum's entity ID, so two automations for the same vacuum would overwrite each other's notification on the same phone. Notification text and readings can be visible on the Lock Screen.
 
 ## Troubleshooting
