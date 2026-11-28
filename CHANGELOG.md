@@ -4,7 +4,7 @@
 
 - Only errors make a sound or vibrate. Cleaning, paused, returning, and completion updates are now quiet, using a low-importance Android channel (`Vacuum status`) and `silent` with `push.sound: none` on iOS.
 - Errors use a separate high-importance Android channel (`Vacuum alerts`).
-- Add the optional `alert_on_completion` input (default: disabled) to alert once when a run finishes.
+- Add a **Notification categories** section with a switch per state (`show_cleaning`, `show_paused`, `show_returning`, `show_error`, `show_completion`) and alert switches (`alert_on_error`, default enabled; `alert_on_completion`, default disabled). All inputs have defaults, so existing automations keep working after a re-import.
 
 ## 1.2.0
 

@@ -29,6 +29,7 @@ class BlueprintTests(unittest.IsolatedAsyncioTestCase):
         initial_state="docked",
         show_completion=None,
         alert_on_completion=None,
+        extra_inputs=None,
     ):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -63,6 +64,7 @@ class BlueprintTests(unittest.IsolatedAsyncioTestCase):
         }
         if show_completion is not None:
             inputs["show_completion"] = show_completion
+        inputs.update(extra_inputs or {})
         if alert_on_completion is not None:
             inputs["alert_on_completion"] = alert_on_completion
         if with_metrics:
@@ -283,3 +285,30 @@ class BlueprintTests(unittest.IsolatedAsyncioTestCase):
         done = self.payload()
         self.assertEqual(done["message"], "Cleaning complete")
         self.assert_alerting(done["data"])
+
+    async def test_categories_can_be_switched_off(self):
+        await self.set_up_blueprint(
+            extra_inputs={
+                "show_cleaning": True,
+                "show_paused": False,
+                "show_returning": False,
+                "show_error": False,
+            }
+        )
+        await self.set_vacuum("cleaning")
+        self.assertEqual(self.payload()["message"], "Cleaning")
+        for state in ("paused", "returning", "error"):
+            await self.set_vacuum(state)
+            self.assertEqual(self.payload()["message"], "clear_notification")
+
+        await self.set_up_blueprint(extra_inputs={"show_cleaning": False})
+        await self.set_vacuum("cleaning")
+        self.assertEqual(self.payload()["message"], "clear_notification")
+
+    async def test_error_alert_can_be_switched_off(self):
+        await self.set_up_blueprint(extra_inputs={"alert_on_error": False})
+        await self.set_vacuum("error")
+        payload = self.payload()
+        self.assertEqual(payload["message"], "Error")
+        self.assertEqual(payload["data"]["color"], "#F44336")
+        self.assert_quiet(payload["data"])
