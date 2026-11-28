@@ -23,7 +23,13 @@ PHONES = ("mobile_app_iphone", "mobile_app_android")
 
 class BlueprintTests(unittest.IsolatedAsyncioTestCase):
     async def set_up_blueprint(
-        self, *, with_metrics=False, initial_state="docked", show_completion=None
+        self,
+        *,
+        with_metrics=False,
+        initial_state="docked",
+        show_completion=None,
+        alert_on_completion=None,
+        extra_inputs=None,
     ):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -58,6 +64,9 @@ class BlueprintTests(unittest.IsolatedAsyncioTestCase):
         }
         if show_completion is not None:
             inputs["show_completion"] = show_completion
+        inputs.update(extra_inputs or {})
+        if alert_on_completion is not None:
+            inputs["alert_on_completion"] = alert_on_completion
         if with_metrics:
             inputs.update(
                 progress_sensor="sensor.progress",
@@ -237,3 +246,69 @@ class BlueprintTests(unittest.IsolatedAsyncioTestCase):
         await self.set_up_blueprint(initial_state="error")
         self.assertEqual(self.payload()["message"], "Error")
         self.assertEqual(self.payload()["data"]["color"], "#F44336")
+
+    def assert_quiet(self, data):
+        self.assertEqual(data["channel"], "Vacuum status")
+        self.assertEqual(data["importance"], "low")
+        self.assertIs(data["alert_once"], True)
+        self.assertIs(data["silent"], True)
+        self.assertEqual(data["push"], {"sound": "none"})
+
+    def assert_alerting(self, data):
+        self.assertEqual(data["channel"], "Vacuum alerts")
+        self.assertEqual(data["importance"], "high")
+        self.assertIs(data["alert_once"], False)
+        self.assertNotIn("silent", data)
+        self.assertNotIn("push", data)
+
+    async def test_only_errors_alert(self):
+        await self.set_up_blueprint()
+        for state in ("cleaning", "paused", "returning"):
+            await self.set_vacuum(state)
+            self.assert_quiet(self.payload()["data"])
+        await self.set_vacuum("docked")
+        done = self.payload()
+        self.assertEqual(done["message"], "Cleaning complete")
+        self.assert_quiet(done["data"])
+
+        await self.set_vacuum("error")
+        self.assert_alerting(self.payload()["data"])
+        # Recovering goes back to quiet updates.
+        await self.set_vacuum("returning")
+        self.assert_quiet(self.payload()["data"])
+
+    async def test_completion_can_alert(self):
+        await self.set_up_blueprint(alert_on_completion=True)
+        await self.set_vacuum("cleaning")
+        self.assert_quiet(self.payload()["data"])
+        await self.set_vacuum("docked")
+        done = self.payload()
+        self.assertEqual(done["message"], "Cleaning complete")
+        self.assert_alerting(done["data"])
+
+    async def test_categories_can_be_switched_off(self):
+        await self.set_up_blueprint(
+            extra_inputs={
+                "show_cleaning": True,
+                "show_paused": False,
+                "show_returning": False,
+                "show_error": False,
+            }
+        )
+        await self.set_vacuum("cleaning")
+        self.assertEqual(self.payload()["message"], "Cleaning")
+        for state in ("paused", "returning", "error"):
+            await self.set_vacuum(state)
+            self.assertEqual(self.payload()["message"], "clear_notification")
+
+        await self.set_up_blueprint(extra_inputs={"show_cleaning": False})
+        await self.set_vacuum("cleaning")
+        self.assertEqual(self.payload()["message"], "clear_notification")
+
+    async def test_error_alert_can_be_switched_off(self):
+        await self.set_up_blueprint(extra_inputs={"alert_on_error": False})
+        await self.set_vacuum("error")
+        payload = self.payload()
+        self.assertEqual(payload["message"], "Error")
+        self.assertEqual(payload["data"]["color"], "#F44336")
+        self.assert_quiet(payload["data"])
